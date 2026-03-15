@@ -1,0 +1,772 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>骰子地牢：赛博飞升 v2.2 (终极修复版)</title>
+    <style>
+        :root {
+            --bg-dark: #0a0a12;
+            --panel-bg: rgba(20, 20, 35, 0.85);
+            --neon-red: #ff2a2a;
+            --neon-blue: #00e5ff;
+            --neon-green: #39ff14;
+            --neon-purple: #b026ff;
+            --neon-orange: #ff9900;
+            --neon-darkred: #ff0044;
+            --neon-poison: #ccff00;
+            --neon-freeze: #88ffff;
+            --text-main: #e0e0e0;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            background-color: var(--bg-dark); color: var(--text-main);
+            font-family: 'Courier New', Courier, monospace; 
+            min-height: 100vh; overflow-y: auto; overflow-x: hidden;
+            background-image: radial-gradient(circle at 50% 50%, #1a1a2e 0%, #000 100%);
+            display: flex; flex-direction: column;
+        }
+
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.5); }
+        ::-webkit-scrollbar-thumb { background: var(--neon-blue); border-radius: 3px; box-shadow: 0 0 10px var(--neon-blue); }
+
+        #game-container { flex: 1; display: flex; flex-direction: column; max-width: 500px; margin: 0 auto; width: 100%; position: relative; padding-bottom: max(20px, env(safe-area-inset-bottom)); }
+
+        #tutorial-bar {
+            display: none; position: sticky; top: 0; left: 0; width: 100%;
+            background: rgba(255, 42, 42, 0.95); color: white; text-align: center;
+            padding: 12px 10px; font-weight: bold; z-index: 60; box-shadow: 0 5px 15px var(--neon-red);
+            animation: pulse 2s infinite; font-size: 0.9rem; letter-spacing: 1px;
+        }
+
+        #top-bar {
+            display: flex; justify-content: space-between; align-items: center; padding: 10px 15px;
+            background: var(--panel-bg); border-bottom: 1px solid var(--neon-blue); box-shadow: 0 0 10px rgba(0,229,255,0.2); z-index: 10;
+        }
+        .stat-box { display: flex; flex-direction: column; align-items: center; font-weight: bold; font-size: 0.8rem;}
+        .stat-value { font-size: 1.2rem; text-shadow: 0 0 8px currentColor; }
+        
+        .hp-ring {
+            width: 45px; height: 45px; border-radius: 50%; background: conic-gradient(var(--neon-green) 100%, #333 0%);
+            display: flex; justify-content: center; align-items: center; box-shadow: 0 0 10px var(--neon-green); margin-bottom: 2px;
+        }
+        .hp-ring span { background: var(--bg-dark); width: 35px; height: 35px; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 1rem;}
+
+        /* 外接硬件(遗物)栏 */
+        #relic-bar {
+            background: rgba(10, 10, 20, 0.9); border-bottom: 2px solid var(--neon-purple);
+            padding: 8px 15px; display: flex; justify-content: space-between; align-items: center;
+            font-size: 0.85rem; box-shadow: 0 5px 15px rgba(176,38,255,0.15); z-index: 9;
+        }
+        #relic-info { display: flex; align-items: center; gap: 10px; flex: 1; }
+        .relic-icon-box {
+            width: 35px; height: 35px; border: 1px solid #555; border-radius: 6px; display: flex; justify-content: center; align-items: center;
+            font-size: 1.2rem; background: #000; box-shadow: inset 0 0 10px rgba(255,255,255,0.1); transition: 0.3s;
+        }
+        #relic-btn {
+            background: transparent; border: 1px solid #555; color: #555; padding: 6px 12px; border-radius: 4px;
+            font-family: inherit; font-weight: bold; cursor: pointer; transition: 0.3s; pointer-events: none;
+        }
+        #relic-btn.ready { border-color: var(--neon-orange); color: var(--neon-orange); box-shadow: 0 0 10px var(--neon-orange); pointer-events: auto; animation: pulse 1.5s infinite; }
+        #relic-btn.ready:active { transform: scale(0.9); }
+
+        #battle-area { flex: 1; display: flex; flex-direction: column; justify-content: flex-start; align-items: center; position: relative; padding: 20px 0; min-height: 380px;}
+        
+        #enemy-container { margin-bottom: 20px; text-align: center; position: relative; width: 100%; }
+        #enemy-name { font-size: 1.2rem; text-shadow: 0 0 8px currentColor; margin-bottom: 5px; letter-spacing: 2px; }
+        
+        #enemy-dialogue {
+            --dialogue-color: var(--neon-blue); position: absolute; bottom: 30px; right: 58%;
+            background: rgba(15, 15, 25, 0.95); border: 1px solid var(--dialogue-color); color: #eee;
+            padding: 8px 12px; border-radius: 12px 12px 0px 12px; font-size: 0.8rem; width: max-content;
+            max-width: 140px; box-shadow: 0 0 15px rgba(0, 0, 0, 0.8), inset 0 0 8px var(--dialogue-color);
+            opacity: 0; transform: scale(0.8) translateX(20px); transition: all 0.3s; pointer-events: none; z-index: 60; text-align: left; line-height: 1.4; font-weight: bold;
+        }
+        #enemy-dialogue::after { content: ''; position: absolute; bottom: -6px; right: -1px; width: 10px; height: 10px; background: rgba(15, 15, 25, 0.95); border-bottom: 1px solid var(--dialogue-color); border-right: 1px solid var(--dialogue-color); transform: skew(-20deg) rotate(45deg); }
+        #enemy-dialogue.show { opacity: 1; transform: scale(1) translateX(0); }
+
+        #enemy-sprite { width: 70px; height: 70px; margin: 0 auto 5px; position: relative; animation: float 2.5s infinite ease-in-out; display: flex; justify-content: center; align-items: center; transition: all 0.3s; }
+        .sprite-slime { border-radius: 50% 50% 10% 10%; background: var(--neon-green); box-shadow: 0 0 20px var(--neon-green), inset 0 -10px 20px rgba(0,0,0,0.5); opacity: 0.8; }
+        .sprite-spider { border-radius: 50%; background: #333; box-shadow: 0 0 20px var(--neon-purple); clip-path: polygon(50% 0%, 80% 10%, 100% 35%, 100% 70%, 80% 90%, 50% 100%, 20% 90%, 0% 70%, 0% 35%, 20% 10%); border: 3px solid var(--neon-purple); }
+        .sprite-spider::after { content: ''; position:absolute; width: 20px; height: 8px; background: red; border-radius: 5px; top: 25px; box-shadow: 0 0 10px red; }
+        .sprite-ghost { border-radius: 50% 50% 0 0; background: rgba(0,229,255,0.7); box-shadow: 0 0 25px var(--neon-blue); clip-path: polygon(0 0, 100% 0, 100% 100%, 85% 85%, 70% 100%, 50% 85%, 30% 100%, 15% 85%, 0 100%); }
+        .sprite-eye { border-radius: 50%; background: radial-gradient(circle at 50% 50%, var(--neon-red) 10%, #fff 20%, #888 80%); box-shadow: 0 0 30px var(--neon-red); }
+        .sprite-eye::before { content: ''; position: absolute; width: 10px; height: 30px; background: black; border-radius: 50%; }
+        .sprite-chaos { background: var(--neon-orange); clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); box-shadow: 0 0 30px var(--neon-orange); animation: float 1s infinite alternate, spin 5s infinite linear !important; }
+
+        #enemy-status { min-height: 20px; font-size: 0.85rem; display: flex; justify-content: center; gap: 10px; margin-top: 5px; font-weight: bold;}
+        .status-badge { padding: 2px 6px; border-radius: 4px; background: rgba(0,0,0,0.6); display: none; }
+        .status-badge.show { display: inline-block; }
+
+        #board {
+            display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; width: 92vw; max-width: 380px; aspect-ratio: 1/1;
+            background: rgba(0, 229, 255, 0.03); border: 2px solid rgba(0,229,255,0.5); border-radius: 8px;
+            box-shadow: 0 0 15px rgba(0, 229, 255, 0.1), inset 0 0 20px rgba(0, 229, 255, 0.1); padding: 6px; margin: 0 auto;
+        }
+        .cell { border: 1px dashed rgba(255,255,255,0.15); border-radius: 4px; display: flex; justify-content: center; align-items: center; position: relative; transition: 0.1s; }
+        .cell:active { background: rgba(255,255,255,0.2); transform: scale(0.95); }
+        .cell.webbed { background: repeating-linear-gradient(45deg, transparent, transparent 4px, rgba(255,255,255,0.1) 4px, rgba(255,255,255,0.1) 8px); }
+        .cell.blocked { background: rgba(255,0,0,0.2); }
+        .cell.terrain { box-shadow: inset 0 0 15px var(--neon-orange); background: rgba(255,153,0,0.1); }
+
+        .dice {
+            width: 85%; height: 85%; border-radius: 6px; display: flex; justify-content: center; align-items: center;
+            font-size: 1.4rem; font-weight: bold; color: #fff; text-shadow: 1px 1px 3px #000;
+            box-shadow: 0 0 8px currentColor; border: 2px solid currentColor; position: relative; transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .dice.selected { transform: translateY(-10px) scale(1.15); box-shadow: 0 10px 20px currentColor, 0 0 15px #fff; z-index: 10;}
+        
+        .dice[data-type="attack"] { color: var(--neon-red); background: rgba(255,42,42,0.25); }
+        .dice[data-type="defend"] { color: var(--neon-blue); background: rgba(0,229,255,0.25); }
+        .dice[data-type="heal"] { color: var(--neon-green); background: rgba(57,255,20,0.25); }
+        .dice[data-type="buff"] { color: var(--neon-purple); background: rgba(176,38,255,0.25); }
+        .dice[data-type="terrain"] { color: var(--neon-orange); background: rgba(255,153,0,0.25); }
+        .dice[data-type="lifesteal"] { color: var(--neon-darkred); background: rgba(255,0,68,0.3); }
+        .dice[data-type="poison"] { color: var(--neon-poison); background: rgba(204,255,0,0.25); border-style: dashed;}
+        .dice[data-type="freeze"] { color: var(--neon-freeze); background: rgba(136,255,255,0.25); border-style: double; border-width: 3px;}
+
+        #bottom-panel { background: var(--panel-bg); border-top: 2px solid var(--neon-purple); box-shadow: 0 -5px 15px rgba(176,38,255,0.2); display: flex; flex-direction: column; margin-top: auto; }
+        
+        #tooltip-area { text-align: center; padding: 12px 10px; min-height: 55px; font-size: 0.9rem; color: #aaa; background: rgba(0,0,0,0.5); border-bottom: 1px solid rgba(255,255,255,0.1); display: flex; flex-direction: column; justify-content: center; align-items: center; transition: color 0.3s; }
+        #tooltip-title { font-weight: bold; font-size: 1rem; margin-bottom: 4px; }
+
+        /* 自动换行适配大量手牌 */
+        #hand-area { display: flex; justify-content: center; align-items: center; padding: 15px 10px; min-height: 90px;}
+        #hand { display: flex; gap: 8px; align-items: center; width: 100%; justify-content: center; flex-wrap: wrap; }
+        .hand-dice-wrapper { width: 48px; height: 48px; display: flex; justify-content: center; align-items: center; flex-shrink: 0; }
+
+        .btn-settle {
+            background: linear-gradient(45deg, #ff9900, #ff2a2a); color: #fff; border: none; font-family: inherit;
+            padding: 15px; font-size: 1.2rem; font-weight: bold; text-transform: uppercase; letter-spacing: 2px;
+            box-shadow: 0 0 20px rgba(255,153,0,0.5); margin: 10px 15px 15px; border-radius: 8px; transition: 0.1s;
+        }
+        .btn-settle:active { transform: scale(0.96); box-shadow: 0 0 10px rgba(255,153,0,0.8); }
+
+        .overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,5,0.9); z-index: 100; display: none; flex-direction: column; justify-content: center; align-items: center; backdrop-filter: blur(5px); }
+        .modal { background: var(--panel-bg); border: 2px solid var(--neon-blue); padding: 25px 20px; border-radius: 12px; text-align: center; width: 85%; max-width: 400px; box-shadow: 0 0 40px rgba(0,229,255,0.4); }
+        .btn { padding: 12px; border: none; border-radius: 6px; font-weight: bold; font-family: inherit; font-size: 1rem; margin-top: 15px; width: 100%; box-shadow: 0 0 10px currentColor; color: #fff; background: transparent; border: 1px solid currentColor;}
+        .btn:active { transform: scale(0.95); }
+        
+        #reward-info { min-height: 70px; margin-bottom: 15px; padding: 15px 10px; background: rgba(0,0,0,0.6); border: 1px solid var(--neon-purple); border-radius: 8px; font-size: 0.9rem; color: #ccc; display: flex; flex-direction: column; justify-content: center; align-items: center; line-height: 1.4;}
+        .reward-cards { display: flex; gap: 8px; margin: 15px 0; justify-content: space-between; }
+        .reward-card { padding: 15px 5px; border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 10px; width: 32%; background: rgba(0,0,0,0.5); transition: 0.2s; cursor: pointer;}
+        .reward-card.selected-reward { border-color: var(--neon-blue); box-shadow: 0 0 20px var(--neon-blue); transform: translateY(-10px) scale(1.05); background: rgba(0, 229, 255, 0.15); }
+
+        .shop-item { padding: 15px 5px; border: 1px solid rgba(255,255,255,0.2); border-radius: 8px; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 32%; background: rgba(0,0,0,0.5); transition: 0.2s; cursor: pointer; position: relative;}
+        .shop-item:hover { border-color: var(--neon-orange); background: rgba(255,153,0,0.1); transform: translateY(-5px); }
+        .shop-item.bought { opacity: 0.4; pointer-events: none; border-color: #555; background: #000; }
+        .shop-price { color: #ffd700; font-weight: bold; font-size: 0.9rem; margin-top: auto; }
+        #shop-desc-area { min-height: 70px; margin-bottom: 15px; padding: 10px; background: rgba(0,0,0,0.6); border: 1px solid #555; border-radius: 8px; font-size: 0.85rem; color: #ccc; display: flex; flex-direction: column; justify-content: center; line-height: 1.5; }
+
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+        @keyframes spin { 100% { transform: rotate(360deg); } }
+        @keyframes shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-8px) rotate(-2deg); } 75% { transform: translateX(8px) rotate(2deg); } }
+        .shake-active { animation: shake 0.25s infinite; }
+        .frozen-filter { filter: hue-rotate(160deg) saturate(1.5) brightness(1.2) contrast(1.2); }
+        .floating-text { position: absolute; font-size: 1.5rem; font-weight: bold; pointer-events: none; animation: floatUp 1s cubic-bezier(0.2, 0.8, 0.2, 1) forwards; z-index: 50; text-shadow: 0 0 8px #000, 0 0 2px #fff; }
+        @keyframes floatUp { 0% { opacity: 1; transform: translateY(0) scale(0.8); } 50% { transform: translateY(-30px) scale(1.2); } 100% { opacity: 0; transform: translateY(-60px) scale(1); } }
+    </style>
+</head>
+<body>
+
+<div class="overlay" id="start-screen" style="display: flex;">
+    <div class="modal" style="border-color: var(--neon-purple); box-shadow: 0 0 30px var(--neon-purple);">
+        <h1 style="color: var(--neon-purple); margin-bottom: 10px; font-size: 1.8rem;">骰子地牢 v2.2</h1>
+        <p style="color: #ccc; font-size: 0.9rem; margin-bottom: 20px;">系统已重新校准：<br><small style="color:var(--neon-green);">*修复了Boss后商店未触发的Bug<br>*击杀Boss后能量与手牌永久成长+1<br>*完美削弱了第6层Boss的面板数值</small></p>
+        <button class="btn" style="color: var(--neon-green); font-size: 1.2rem;" onclick="initGame()">连接系统 [启动]</button>
+    </div>
+</div>
+
+<div id="tutorial-bar">引导：请完成操作</div>
+
+<div id="game-container">
+    <div id="top-bar">
+        <div class="stat-box" style="color: var(--neon-green)"><div class="hp-ring" id="hp-ring"><span id="player-hp">30</span></div><small>护盾: <span id="player-shield">0</span></small></div>
+        <div class="stat-box" style="color: var(--neon-blue)"><div class="stat-value" id="player-energy">3/3</div><small>能量</small></div>
+        <div class="stat-box" style="color: #ffd700"><div class="stat-value" id="player-gold">0</div><small>金币</small></div>
+        <div class="stat-box" style="color: var(--neon-purple)"><div class="stat-value" id="floor-display">1F</div><small id="boss-warning">小怪</small></div>
+    </div>
+
+    <!-- 外接硬件栏 -->
+    <div id="relic-bar">
+        <div id="relic-info">
+            <div class="relic-icon-box" id="relic-icon">无</div>
+            <div>
+                <div style="color: #aaa; font-weight: bold;" id="relic-name">无硬件植入</div>
+                <div style="font-size: 0.75rem; color: #777;" id="relic-charge-text">充能: 0/3 (击杀充能)</div>
+            </div>
+        </div>
+        <button id="relic-btn" onclick="activateRelic()">主动未就绪</button>
+    </div>
+
+    <div id="battle-area">
+        <div id="enemy-container">
+            <h3 id="enemy-name">载入中...</h3>
+            <div id="enemy-dialogue">...</div>
+            <div id="enemy-sprite" class="sprite-slime"></div>
+            <div style="color: #ffaaaa; font-size: 0.9rem; font-weight:bold;">HP: <span id="enemy-hp">10</span>/<span id="enemy-maxhp">10</span> | ATK: <span id="enemy-atk">2</span></div>
+            <!-- 状态图标 -->
+            <div id="enemy-status">
+                <span id="status-poison" class="status-badge" style="color: var(--neon-poison); border: 1px solid currentColor;">💀 0层</span>
+                <span id="status-freeze" class="status-badge" style="color: var(--neon-freeze); border: 1px solid currentColor;">❄️ 停机</span>
+            </div>
+        </div>
+        <div id="board"></div>
+    </div>
+
+    <div id="bottom-panel">
+        <div id="tooltip-area">
+            <div id="tooltip-title">模块待命</div>
+            <div id="tooltip-desc">点击下方模块选中，再点击上方网格部署。</div>
+        </div>
+        <div id="hand-area"><div id="hand"></div></div>
+        <button class="btn-settle" id="btn-settle" onclick="settleTurn()">⚡ 启动指令 ⚡</button>
+    </div>
+
+    <!-- 常规胜利结算 -->
+    <div class="overlay" id="reward-screen">
+        <div class="modal">
+            <h2 style="color: var(--neon-orange); margin-bottom: 10px;">战斗胜利</h2>
+            <div id="reward-info">点击下方卡牌查看信息，<br>再次点击卡牌确认获取。</div>
+            <div class="reward-cards" id="reward-cards"></div>
+            <button class="btn" style="color: #888; border-color: #555;" onclick="skipReward()">跳过并折算为 10 金币</button>
+        </div>
+    </div>
+
+    <!-- 黑客商店 (Boss后强制弹出) -->
+    <div class="overlay" id="shop-screen">
+        <div class="modal" style="border-color: var(--neon-orange); box-shadow: 0 0 40px rgba(255,153,0,0.3); max-width: 450px;">
+            <h2 style="color: var(--neon-orange); margin-bottom: 5px;">黑客补给站</h2>
+            <p style="font-size: 0.9rem; color: #aaa; margin-bottom: 15px;">检测到高阶权限验证，正在注入商品...</p>
+            <div style="font-weight: bold; font-size: 1.1rem; color: #ffd700; margin-bottom: 10px;">余额: <span id="shop-gold">0</span> G</div>
+            
+            <div id="shop-desc-area">点击商品查看详细信息...</div>
+            <div class="reward-cards" id="shop-items" style="margin: 10px 0;"></div>
+            
+            <button class="btn" style="color: #888; border-color: #555; margin-top: 20px;" onclick="leaveShop()">断开连接[下一层]</button>
+        </div>
+    </div>
+
+    <!-- 死亡弹窗 -->
+    <div class="overlay" id="death-screen">
+        <div class="modal" style="border-color: var(--neon-red); box-shadow: 0 0 30px var(--neon-red);">
+            <h2 style="color: var(--neon-red); font-size: 2rem;">系统崩溃</h2>
+            <p style="margin: 15px 0;">抵达深度: <span id="final-floor" style="color:var(--neon-purple); font-weight:bold; font-size:1.5rem;"></span> 层</p>
+            <button class="btn" style="color: var(--neon-red);" onclick="location.reload()">重启序列</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    /* ================= 字典数据配置 ================= */
+    const DICE_DICT = {
+        attack: { name: "攻击核心", color: "var(--neon-red)", sides: 6, desc: "对敌方造成等同于点数的物理伤害" },
+        defend: { name: "能量护盾", color: "var(--neon-blue)", sides: 6, desc: "生成护盾抵挡下次攻击" },
+        heal:   { name: "修复代码", color: "var(--neon-green)", sides: 4, desc: "修复自身，恢复点数的生命值" },
+        buff:   { name: "超频基站", color: "var(--neon-purple)", sides: 4, desc: "使周围十字相连的骰子效能提升(+1)" },
+        terrain:{ name: "辐射矩阵", color: "var(--neon-orange)", sides: 6, desc: "造成伤害并在该坐标留下强化印记" },
+        lifesteal:{name:"吸血木马", color: "var(--neon-darkred)", sides: 4, desc: "造成伤害并等量恢复生命" },
+        poison: { name: "感染蠕虫", color: "var(--neon-poison)", sides: 4, desc: "造成伤害并附加等量【感染】层数。敌方回合末受真实伤害并层数-1。" },
+        freeze: { name: "绝对零度", color: "var(--neon-freeze)", sides: 6, desc: "造成伤害。掷出点数 ≥ 4 时，强制敌人下一回合【停机】跳过攻击。" }
+    };
+
+    const RELICS_DICT = {
+        quantum: { id: 'quantum', icon: '🧬', name: "量子纠缠仪", color: "var(--neon-purple)", desc: "被动: 能量上限+1。\n主动: 将手牌区所有骰子点数翻倍！" },
+        toxin:   { id: 'toxin', icon: '☣️', name: "纳米毒素泵", color: "var(--neon-poison)", desc: "被动: 每次战斗开局附加2层感染。\n主动: 引爆敌人毒素造成(层数×3)的真实伤害，且其本回合攻击力减半！" },
+        aegis:   { id: 'aegis', icon: '🛡️', name: "绝对防御矩阵", color: "var(--neon-blue)", desc: "被动: 装备时最大生命+15并回满。\n主动: 立即获得20点护盾，并清除棋盘上所有的负面状态网格。" }
+    };
+
+    const ENEMY_QUOTES = {
+        "凝胶史莱姆": {
+            idle:["咕噜...内存泄漏...", "发现可食用的代码...", "（缓慢蠕动）"], hit:["噗叽！系统受损！", "好痛！"], attack:["酸液覆盖！", "咕噜吞噬！"],
+            hit_poison:["咕噜噜...颜色不对劲...", "我正在溶解我自己？！"], hit_freeze:["（黏液凝固了）", "好...冷..."]
+        },
+        "赛博毒蛛": {
+            idle:["嘶嘶...你的防火墙漏洞百出...", "正在计算最佳注入路线..."], hit:["外层装甲破裂！", "你会付出代价！"], attack: ["神经毒素注入！"],
+            hit_poison:["居然用毒对付我？！", "检测到同类反制..."], hit_freeze:["多重步足卡死...", "关节电机...结冰..."]
+        },
+        "数据幽灵": {
+            idle:["我无处不在...", "你的数据正在流失..."], hit:["波形不稳定！", "代码...正在消散..."], attack:["灵魂覆写！"],
+            hit_poison:["虚实体被侵蚀！", "这是什么底层的逻辑病毒..."], hit_freeze:["刷新率...停滞...", "虚无...被冻结了..."]
+        },
+        "全视之眼 [BOSS]": {
+            idle:["我看到了你的每一步代码。", "臣服于全知系统吧。"], hit:["视网膜受损！警告！", "你竟敢弄瞎我？！"], attack:["高能激光扫射！"],
+            hit_poison:["视觉神经坏死...", "毒素渗透防护墙！"], hit_freeze:["光圈收缩卡死...", "视野...白雪..."]
+        },
+        "混沌晶体 [BOSS]": {
+            idle:["熵增...不可逆...", "规则正在崩塌..."], hit:["晶格断裂！", "（愤怒的杂音）"], attack: ["混沌能量释放！"],
+            hit_poison:["结构完整性受损...", "杂乱的代码正在吞噬我！"], hit_freeze:["振动频率...降至零...", "绝对零度..."]
+        },
+        "default": {
+            idle:["扫描目标中..."], hit:["警告：受到攻击！"], attack:["执行攻击指令！"],
+            hit_poison:["警告：致命感染扩展中！"], hit_freeze:["警告：进程无响应..."]
+        }
+    };
+
+    // --- 第二个 Boss 数值精确削弱 ---
+    const ENEMY_TYPES =[
+        { name: "凝胶史莱姆", class: "sprite-slime", baseHp: 10, baseAtk: 2, behavior: "normal" },
+        { name: "赛博毒蛛", class: "sprite-spider", baseHp: 16, baseAtk: 3, behavior: "web" },
+        { name: "数据幽灵", class: "sprite-ghost", baseHp: 13, baseAtk: 4, behavior: "normal" }
+    ];
+    const BOSS_TYPES =[
+        { name: "全视之眼 [BOSS]", class: "sprite-eye", baseHp: 40, baseAtk: 5, behavior: "block_center" },
+        // 目标在第6层时 HP为100 (76 + 6*4=100)，ATK比原版降3点 (11-3=8，即 5 + floor(6/2)=8)
+        { name: "混沌晶体 [BOSS]", class: "sprite-chaos", baseHp: 76, baseAtk: 5, behavior: "normal" } 
+    ];
+
+    /* ================= 游戏状态 ================= */
+    let state = {
+        floor: 1,
+        // 新增：handSize 记录手牌数量
+        player: { hp: 30, maxHp: 30, shield: 0, energy: 3, maxEnergy: 3, gold: 0, handSize: 4 }, 
+        relic: null, relicCharge: 0,
+        enemy: { hp: 10, maxHp: 10, atk: 2, name: "凝胶史莱姆", class: "sprite-slime", behavior: "normal", poison: 0, frozen: false, freezeImmune: 0 },
+        deck: [], hand:[], shopItems:[],
+        board: Array(6).fill().map(() => Array(6).fill(null)), boardModifiers: Array(6).fill().map(() => Array(6).fill(null)),
+        selectedDieIndex: -1
+    };
+
+    let tutorialStep = 0; let selectedRewardIndex = -1; let selectedShopIndex = -1;
+    let dialogueTimeout; let idleInterval;
+
+    /* ================= 音频引擎 ================= */
+    let audioCtx, nextNoteTime = 0, currentBeat = 0, bgmTimer;
+    const bassSeq =[36,0,36,0, 39,0,36,0, 43,0,41,0, 36,36,39,41, 36,0,36,0, 39,0,36,0, 44,0,43,0, 36,0, 31,34];
+    const leadSeq =[60,0,63,0, 67,0, 0,65, 0,63,0,60, 0, 0,72,0, 60,0,63,0, 67,0, 0,68, 0,67,0,63, 0, 0,70,0];
+
+    function initAudio() {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        nextNoteTime = audioCtx.currentTime + 0.1;
+        bgmTimer = setInterval(scheduleNote, 50);
+    }
+    function midiToFreq(m) { return 440 * Math.pow(2, (m - 69) / 12); }
+    function scheduleNote() {
+        while (nextNoteTime < audioCtx.currentTime + 0.1) {
+            let bassNote = bassSeq[currentBeat];
+            if (bassNote !== 0) {
+                let osc = audioCtx.createOscillator(); let gain = audioCtx.createGain(); let filter = audioCtx.createBiquadFilter();
+                osc.type = 'sawtooth'; osc.frequency.value = midiToFreq(bassNote); filter.type = 'lowpass'; filter.frequency.setValueAtTime(400, nextNoteTime); filter.frequency.exponentialRampToValueAtTime(100, nextNoteTime + 0.2);
+                gain.gain.setValueAtTime(0.3, nextNoteTime); gain.gain.exponentialRampToValueAtTime(0.01, nextNoteTime + 0.2); osc.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination); osc.start(nextNoteTime); osc.stop(nextNoteTime + 0.2);
+            }
+            let leadNote = leadSeq[currentBeat];
+            if (leadNote !== 0) {
+                let osc = audioCtx.createOscillator(); let gain = audioCtx.createGain();
+                osc.type = 'square'; osc.frequency.value = midiToFreq(leadNote);
+                gain.gain.setValueAtTime(0.05, nextNoteTime); gain.gain.setTargetAtTime(0, nextNoteTime, 0.1); osc.connect(gain); gain.connect(audioCtx.destination); osc.start(nextNoteTime); osc.stop(nextNoteTime + 0.3);
+            }
+            nextNoteTime += 0.25; currentBeat = (currentBeat + 1) % 32;
+        }
+    }
+    function playSound(type) {
+        if(!audioCtx) return; let osc = audioCtx.createOscillator(); let gain = audioCtx.createGain(); osc.connect(gain); gain.connect(audioCtx.destination); let now = audioCtx.currentTime;
+        if(type === 'place') { osc.type = 'sine'; osc.frequency.setValueAtTime(1200, now); osc.frequency.exponentialRampToValueAtTime(200, now + 0.1); gain.gain.setValueAtTime(0.3, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1); osc.start(now); osc.stop(now + 0.1); } 
+        else if(type === 'hit' || type === 'hit_poison') { osc.type = 'square'; let filter = audioCtx.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.setValueAtTime(type==='hit_poison'?400:800, now); filter.frequency.exponentialRampToValueAtTime(50, now+0.2); osc.disconnect(); osc.connect(filter); filter.connect(gain); osc.frequency.setValueAtTime(100, now); osc.frequency.exponentialRampToValueAtTime(40, now + 0.2); gain.gain.setValueAtTime(0.5, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2); osc.start(now); osc.stop(now + 0.2); } 
+        else if(type === 'buff' || type === 'heal') { osc.type = 'triangle'; osc.frequency.setValueAtTime(400, now); osc.frequency.linearRampToValueAtTime(800, now+0.2); gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(0.2, now+0.1); gain.gain.linearRampToValueAtTime(0, now+0.3); osc.start(now); osc.stop(now+0.3); }
+        else if(type === 'relic') { osc.type = 'sine'; osc.frequency.setValueAtTime(300, now); osc.frequency.linearRampToValueAtTime(1200, now+0.4); gain.gain.setValueAtTime(0.4, now); gain.gain.exponentialRampToValueAtTime(0.01, now+0.4); osc.start(now); osc.stop(now+0.4); }
+    }
+
+    /* ================= 系统与渲染 ================= */
+    function initGame() {
+        document.getElementById('start-screen').style.display = 'none'; initAudio();
+        addDieToDeck('attack', 6); addDieToDeck('attack', 6); addDieToDeck('attack', 6);
+        addDieToDeck('defend', 6); addDieToDeck('defend', 6); addDieToDeck('heal', 4);
+        startFloor();
+    }
+    function addDieToDeck(type, sides) { state.deck.push({ id: Math.random().toString(), type, sides }); }
+    function rollDie(sides) { return Math.floor(Math.random() * sides) + 1; }
+    function showFloatingText(elId, txt, color) {
+        const el = document.getElementById(elId); if(!el) return; const rect = el.getBoundingClientRect();
+        const f = document.createElement('div'); f.className = 'floating-text'; f.style.color = color; f.innerText = txt;
+        f.style.left = (rect.left + rect.width/2 - 20) + 'px'; f.style.top = rect.top + 'px';
+        document.body.appendChild(f); setTimeout(() => f.remove(), 1000);
+    }
+
+    function triggerDialogue(type) {
+        const el = document.getElementById('enemy-dialogue'); if (!el || state.enemy.hp <= 0) return;
+        const name = state.enemy.name; const quotes = ENEMY_QUOTES[name] || ENEMY_QUOTES["default"];
+        const list = quotes[type] || ENEMY_QUOTES["default"][type] || ["..."];
+        const text = list[Math.floor(Math.random() * list.length)];
+        
+        if(type === 'hit') el.style.setProperty('--dialogue-color', 'var(--neon-red)');
+        else if(type === 'attack') el.style.setProperty('--dialogue-color', 'var(--neon-orange)');
+        else if(type === 'hit_poison') el.style.setProperty('--dialogue-color', 'var(--neon-poison)');
+        else if(type === 'hit_freeze') el.style.setProperty('--dialogue-color', 'var(--neon-freeze)');
+        else el.style.setProperty('--dialogue-color', 'var(--neon-blue)');
+        
+        el.innerText = text; el.classList.add('show');
+        clearTimeout(dialogueTimeout); dialogueTimeout = setTimeout(() => { el.classList.remove('show'); }, 2500);
+    }
+    function resetIdleTimer() {
+        clearInterval(idleInterval);
+        idleInterval = setInterval(() => {
+            if (document.getElementById('reward-screen').style.display === 'none' && document.getElementById('death-screen').style.display === 'none' && document.getElementById('shop-screen').style.display === 'none' && state.enemy.hp > 0) triggerDialogue('idle');
+        }, 5000 + Math.random() * 3000);
+    }
+
+    function updateTutorialUI() {
+        const tb = document.getElementById('tutorial-bar'); if (state.floor !== 1 || tutorialStep === 0) { tb.style.display = 'none'; return; } tb.style.display = 'block';
+        if(tutorialStep === 1) { tb.innerText = "【新手引导】请点击屏幕底部的卡牌选中"; tb.style.background = "rgba(255,42,42,0.95)"; tb.style.boxShadow = "0 5px 15px var(--neon-red)"; }
+        else if(tutorialStep === 2) { tb.innerText = "【新手引导】点击发光的棋盘网格部署模块"; tb.style.background = "rgba(0,229,255,0.95)"; tb.style.boxShadow = "0 5px 15px var(--neon-blue)"; }
+        else if(tutorialStep === 3) { tb.innerText = "【新手引导】点击[启动指令]结算伤害！"; tb.style.background = "rgba(255,153,0,0.95)"; tb.style.boxShadow = "0 5px 15px var(--neon-orange)"; }
+    }
+
+    function updateRelicUI() {
+        if(!state.relic) return;
+        document.getElementById('relic-icon').innerText = state.relic.icon;
+        document.getElementById('relic-icon').style.color = state.relic.color;
+        document.getElementById('relic-name').innerText = state.relic.name;
+        document.getElementById('relic-name').style.color = state.relic.color;
+        
+        document.getElementById('relic-charge-text').innerText = `充能: ${state.relicCharge}/3`;
+        document.getElementById('relic-charge-text').style.color = state.relicCharge === 3 ? "var(--neon-orange)" : "#aaa";
+        
+        let btn = document.getElementById('relic-btn');
+        if(state.relicCharge >= 3) { btn.classList.add('ready'); btn.innerText = "启动技能"; } 
+        else { btn.classList.remove('ready'); btn.innerText = "充能中"; }
+    }
+
+    function render() {
+        document.getElementById('player-hp').innerText = state.player.hp;
+        document.getElementById('hp-ring').style.background = `conic-gradient(var(--neon-green) ${(state.player.hp/state.player.maxHp)*100}%, #333 0%)`;
+        document.getElementById('player-shield').innerText = state.player.shield;
+        document.getElementById('player-energy').innerText = `${state.player.energy}/${state.player.maxEnergy}`;
+        document.getElementById('player-gold').innerText = state.player.gold;
+        document.getElementById('floor-display').innerText = `${state.floor}F`;
+        document.getElementById('shop-gold').innerText = state.player.gold;
+        
+        document.getElementById('enemy-name').innerText = state.enemy.name;
+        document.getElementById('enemy-name').style.color = (state.floor%3===0) ? "var(--neon-purple)" : "var(--neon-red)";
+        document.getElementById('boss-warning').innerText = (state.floor%3===0) ? "危!" : "常态";
+        document.getElementById('enemy-hp').innerText = state.enemy.hp; document.getElementById('enemy-maxhp').innerText = state.enemy.maxHp; document.getElementById('enemy-atk').innerText = state.enemy.atk;
+        document.getElementById('enemy-sprite').className = state.enemy.class + (state.enemy.frozen ? " frozen-filter" : "");
+
+        const poisonBadge = document.getElementById('status-poison');
+        if(state.enemy.poison > 0) { poisonBadge.innerText = `💀 ${state.enemy.poison}层`; poisonBadge.classList.add('show'); } else { poisonBadge.classList.remove('show'); }
+        const freezeBadge = document.getElementById('status-freeze');
+        if(state.enemy.frozen) freezeBadge.classList.add('show'); else freezeBadge.classList.remove('show');
+
+        const ttTitle = document.getElementById('tooltip-title'); const ttDesc = document.getElementById('tooltip-desc');
+        if(state.selectedDieIndex !== -1 && state.hand[state.selectedDieIndex]) {
+            const dInfo = DICE_DICT[state.hand[state.selectedDieIndex].type];
+            ttTitle.innerText = dInfo.name; ttTitle.style.color = dInfo.color; ttDesc.innerText = dInfo.desc; ttDesc.style.color = '#fff';
+        } else {
+            ttTitle.innerText = "模块待命"; ttTitle.style.color = "#888"; ttDesc.innerText = "点击下方模块选中，再点击上方网格部署"; ttDesc.style.color = "#666";
+        }
+
+        const boardEl = document.getElementById('board'); boardEl.innerHTML = '';
+        for (let r = 0; r < 6; r++) {
+            for (let c = 0; c < 6; c++) {
+                const cell = document.createElement('div'); cell.className = 'cell';
+                const mod = state.boardModifiers[r][c];
+                if (mod === 'web') cell.classList.add('webbed'); if (mod === 'blocked') cell.classList.add('blocked'); if (mod === 'terrain') cell.classList.add('terrain');
+                if (state.board[r][c]) { 
+                    const del = document.createElement('div'); del.className = 'dice'; del.setAttribute('data-type', state.board[r][c].type); del.innerText = state.board[r][c].value; cell.appendChild(del); 
+                }
+                cell.onclick = () => handleCellClick(r, c); boardEl.appendChild(cell);
+            }
+        }
+
+        const handEl = document.getElementById('hand'); handEl.innerHTML = '';
+        state.hand.forEach((die, idx) => {
+            const wrap = document.createElement('div'); wrap.className = 'hand-dice-wrapper';
+            const del = document.createElement('div'); del.className = 'dice'; del.setAttribute('data-type', die.type); del.innerText = die.value;
+            if (idx === state.selectedDieIndex) del.classList.add('selected');
+            del.onclick = () => { playSound('place'); state.selectedDieIndex = (state.selectedDieIndex === idx) ? -1 : idx; if (tutorialStep === 1) tutorialStep = 2; render(); };
+            wrap.appendChild(del); handEl.appendChild(wrap);
+        });
+        
+        updateTutorialUI(); updateRelicUI();
+    }
+
+    /* ================= 战斗与遗物逻辑 ================= */
+    function activateRelic() {
+        if(!state.relic || state.relicCharge < 3) return;
+        playSound('relic'); state.relicCharge = 0; updateRelicUI();
+        
+        if(state.relic.id === 'quantum') { 
+            state.hand.forEach(d => { d.value *= 2; });
+            showFloatingText('hand-area', '超频翻倍!', 'var(--neon-purple)');
+            render();
+        } 
+        else if(state.relic.id === 'toxin') { 
+            if(state.enemy.poison > 0) {
+                let dmg = state.enemy.poison * 3; state.enemy.poison = 0;
+                state.enemy.hp -= dmg; state.enemy.atk = Math.max(1, Math.ceil(state.enemy.atk / 2));
+                showFloatingText('enemy-sprite', `-${dmg} 引爆!`, 'var(--neon-poison)');
+                showFloatingText('enemy-atk', '攻击减半', '#ccc');
+                document.getElementById('enemy-sprite').classList.add('shake-active'); setTimeout(() => document.getElementById('enemy-sprite').classList.remove('shake-active'), 300);
+                triggerDialogue('hit_poison');
+                render();
+                if(state.enemy.hp <= 0) setTimeout(winBattle, 800);
+            } else { state.relicCharge = 3; showFloatingText('enemy-sprite', '无感染层数', '#888'); updateRelicUI(); } 
+        }
+        else if(state.relic.id === 'aegis') { 
+            state.player.shield += 20; showFloatingText('hp-ring', '+20 满载护盾', 'var(--neon-blue)');
+            for(let r=0; r<6; r++) for(let c=0; c<6; c++) if(state.boardModifiers[r][c]==='web' || state.boardModifiers[r][c]==='blocked') state.boardModifiers[r][c] = null;
+            showFloatingText('board', '网格重置', '#fff');
+            render();
+        }
+    }
+
+    function equipRelic(relicId) {
+        if(state.relic && state.relic.id === 'quantum') state.player.maxEnergy -= 1; // 移除旧被动
+        state.relic = RELICS_DICT[relicId]; state.relicCharge = 0; // 装备新硬件，重置充能
+        if(relicId === 'quantum') state.player.maxEnergy += 1;
+        else if (relicId === 'aegis') { state.player.maxHp += 15; state.player.hp = state.player.maxHp; }
+        updateRelicUI(); playSound('buff');
+    }
+
+    function startFloor() {
+        const isBoss = state.floor % 3 === 0;
+        const t = isBoss ? BOSS_TYPES[(state.floor/3 - 1) % BOSS_TYPES.length] : ENEMY_TYPES[Math.floor(Math.random() * ENEMY_TYPES.length)];
+        state.enemy = { name: t.name, class: t.class, hp: t.baseHp + state.floor*4, maxHp: t.baseHp + state.floor*4, atk: t.baseAtk + Math.floor(state.floor/2), behavior: t.behavior, poison: 0, frozen: false, freezeImmune: 0 };
+        state.boardModifiers = Array(6).fill().map(() => Array(6).fill(null));
+        
+        // 毒泵遗物被动：开场投毒
+        if(state.relic && state.relic.id === 'toxin') state.enemy.poison += 2;
+        
+        if (state.floor === 1 && state.enemy.hp === state.enemy.maxHp) tutorialStep = 1;
+        resetIdleTimer(); startTurn();
+    }
+
+    function startTurn() {
+        state.player.energy = state.player.maxEnergy; state.player.shield = 0; state.selectedDieIndex = -1;
+        state.hand =[]; let tempDeck = [...state.deck].sort(() => Math.random() - 0.5);
+        
+        // 【核心】根据 state.player.handSize 动态抽取手牌
+        for(let i=0; i<state.player.handSize && i<tempDeck.length; i++) { 
+            let d = JSON.parse(JSON.stringify(tempDeck[i])); d.value = rollDie(d.sides); state.hand.push(d); 
+        }
+        
+        for(let r=0; r<6; r++) for(let c=0; c<6; c++) if(state.boardModifiers[r][c] === 'web' || state.boardModifiers[r][c] === 'blocked') state.boardModifiers[r][c] = null;
+        if (state.enemy.behavior === 'web') for(let i=0; i<2; i++) state.boardModifiers[Math.floor(Math.random()*6)][Math.floor(Math.random()*6)] = 'web';
+        else if (state.enemy.behavior === 'block_center') { state.boardModifiers[2][2]='blocked'; state.boardModifiers[2][3]='blocked'; state.boardModifiers[3][2]='blocked'; state.boardModifiers[3][3]='blocked'; }
+        
+        resetIdleTimer(); render();
+    }
+
+    function handleCellClick(r, c) {
+        if (state.selectedDieIndex === -1 || state.board[r][c] !== null || state.boardModifiers[r][c] === 'blocked') return;
+        if (state.player.energy < 1) { showFloatingText('player-energy', '能量不足', 'var(--neon-blue)'); return; }
+
+        let die = state.hand[state.selectedDieIndex];
+        state.player.energy -= 1; playSound('place');
+        if (state.boardModifiers[r][c] === 'web') { die.value = Math.max(1, Math.floor(die.value / 2)); showFloatingText('board', '网!减半', '#aaa'); }
+        if (state.boardModifiers[r][c] === 'terrain') { die.value += 2; state.boardModifiers[r][c] = null; showFloatingText('board', '地脉+2', 'var(--neon-orange)'); }
+
+        state.board[r][c] = die; state.hand.splice(state.selectedDieIndex, 1);
+        state.selectedDieIndex = state.hand.length > 0 ? 0 : -1;
+        if (tutorialStep === 2) tutorialStep = 3; 
+        resetIdleTimer(); render();
+    }
+
+    function settleTurn() {
+        if (tutorialStep === 3) tutorialStep = 0; clearInterval(idleInterval);
+        
+        let totalDmg = 0, totalHeal = 0, totalShield = 0, hasBuff = false, applyPoison = 0, applyFreeze = false;
+        
+        for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) {
+            if (state.board[r][c] && state.board[r][c].type === 'buff') {
+                hasBuff = true; [[0,1],[0,-1],[1,0],[-1,0]].forEach(d => { let nr=r+d[0], nc=c+d[1]; if(nr>=0&&nr<6&&nc>=0&&nc<6 && state.board[nr][nc]) state.board[nr][nc].value++; });
+            }
+        }
+        if(hasBuff) { playSound('buff'); showFloatingText('board', '超频启动!', 'var(--neon-purple)'); }
+
+        for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) {
+            let die = state.board[r][c]; if (!die || die.type === 'buff') continue;
+            if (die.type === 'attack') totalDmg += die.value;
+            if (die.type === 'defend') totalShield += die.value;
+            if (die.type === 'heal') totalHeal += die.value;
+            if (die.type === 'lifesteal') { totalDmg += die.value; totalHeal += die.value; }
+            if (die.type === 'terrain') { totalDmg += Math.max(1, die.value-1); state.boardModifiers[r][c] = 'terrain'; }
+            if (die.type === 'poison') { totalDmg += die.value; applyPoison += die.value; }
+            if (die.type === 'freeze') { totalDmg += die.value; if(die.value >= 4) applyFreeze = true; }
+            state.board[r][c] = null;
+        }
+
+        if (totalShield > 0) { state.player.shield += totalShield; showFloatingText('hp-ring', `+${totalShield} 护盾`, 'var(--neon-blue)'); playSound('buff');}
+        if (totalHeal > 0) { state.player.hp = Math.min(state.player.maxHp, state.player.hp + totalHeal); showFloatingText('hp-ring', `+${totalHeal} HP`, 'var(--neon-green)'); playSound('heal');}
+        if (totalDmg > 0) {
+            state.enemy.hp -= totalDmg; playSound('hit');
+            document.getElementById('enemy-sprite').classList.add('shake-active'); setTimeout(() => document.getElementById('enemy-sprite').classList.remove('shake-active'), 250);
+            showFloatingText('enemy-sprite', `-${totalDmg}`, 'var(--neon-red)'); triggerDialogue('hit'); 
+        }
+        if (applyPoison > 0) { state.enemy.poison += applyPoison; showFloatingText('enemy-sprite', `+${applyPoison} 感染`, 'var(--neon-poison)'); }
+        if (applyFreeze) {
+            if(state.enemy.freezeImmune < 2) { state.enemy.frozen = true; state.enemy.freezeImmune++; showFloatingText('enemy-sprite', '已停机(冻结)!', 'var(--neon-freeze)'); } 
+            else showFloatingText('enemy-sprite', '已免疫停机', '#ccc');
+        }
+        for (let r=0; r<6; r++) for (let c=0; c<6; c++) if(state.board[r][c]&&state.board[r][c].type==='buff') state.board[r][c]=null;
+        render();
+
+        setTimeout(() => { if (state.enemy.hp <= 0) winBattle(); else enemyTurn(); }, 800);
+    }
+
+    function enemyTurn() {
+        if(state.enemy.hp <= 0) return;
+        
+        let proceedToNext = () => {
+            if (state.enemy.poison > 0) {
+                setTimeout(() => {
+                    let pDmg = state.enemy.poison; state.enemy.hp -= pDmg; state.enemy.poison--;
+                    playSound('hit_poison'); triggerDialogue('hit_poison');
+                    showFloatingText('enemy-sprite', `-${pDmg} 毒伤`, 'var(--neon-poison)'); render();
+                    if(state.enemy.hp <= 0) setTimeout(winBattle, 800);
+                    else { if(state.player.hp > 0) setTimeout(startTurn, 1000); }
+                }, 800);
+            } else { if(state.player.hp > 0) setTimeout(startTurn, 1000); }
+        };
+
+        if (state.enemy.frozen) {
+            triggerDialogue('hit_freeze'); showFloatingText('enemy-sprite', '系统停机，跳过回合', 'var(--neon-freeze)');
+            state.enemy.frozen = false; render();
+            proceedToNext();
+        } else {
+            triggerDialogue('attack');
+            let dmg = state.enemy.atk;
+            if (state.player.shield >= dmg) state.player.shield -= dmg;
+            else {
+                dmg -= state.player.shield; state.player.shield = 0; state.player.hp -= dmg;
+                document.body.classList.add('shake-active'); setTimeout(() => document.body.classList.remove('shake-active'), 250);
+                showFloatingText('hp-ring', `-${dmg}`, 'var(--neon-red)'); playSound('hit');
+            }
+            render();
+            if (state.player.hp <= 0) { clearInterval(idleInterval); document.getElementById('final-floor').innerText = state.floor; document.getElementById('death-screen').style.display = 'flex'; } 
+            else proceedToNext();
+        }
+    }
+
+    /* ================= 结算与商店 (重磅修复) ================= */
+    function winBattle() {
+        clearInterval(idleInterval); document.getElementById('enemy-dialogue').classList.remove('show');
+        state.player.gold += 15 + Math.floor(Math.random() * 10);
+        state.relicCharge = Math.min(3, state.relicCharge + 1); // 击杀充能
+        updateRelicUI();
+
+        // 核心修复点：打完每3层的Boss必然进商店！
+        if(state.floor % 3 === 0) { 
+            // 升级奖励
+            state.player.maxEnergy += 1;
+            state.player.handSize += 1;
+            
+            // 立即渲染界面，让顶栏的能量条马上变成 x/4
+            render(); 
+
+            setTimeout(() => { 
+                showFloatingText('player-energy', '能量与手牌上限+1!', 'var(--neon-blue)'); 
+                playSound('buff'); 
+            }, 500);
+            
+            // 调用弹出商店
+            openShop(); 
+        } 
+        else { 
+            openReward(); 
+        }
+    }
+
+    function openReward() {
+        selectedRewardIndex = -1;
+        const types =['attack', 'defend', 'heal', 'buff', 'terrain', 'lifesteal'];
+        const rewardEl = document.getElementById('reward-cards'); rewardEl.innerHTML = '';
+        const infoEl = document.getElementById('reward-info');
+        infoEl.innerHTML = `点击下方卡牌查看信息，<br><strong>再次点击卡牌即可将其编入牌组。</strong>`;
+        
+        for(let i=0; i<3; i++) {
+            let t = types[Math.floor(Math.random() * types.length)]; let sides = DICE_DICT[t].sides + (Math.random()>0.6 ? 2 : 0);
+            let c = document.createElement('div'); c.className = 'reward-card';
+            c.innerHTML = `<div class="dice" style="color:${DICE_DICT[t].color}; border-color:${DICE_DICT[t].color}; width:45px;height:45px;font-size:1.4rem;">${sides}</div><strong style="color:${DICE_DICT[t].color}; font-size:0.8rem; margin-top:5px;">${DICE_DICT[t].name}</strong>`;
+            
+            c.onclick = () => {
+                if(selectedRewardIndex === i) { addDieToDeck(t, sides); nextFloor(); } 
+                else {
+                    selectedRewardIndex = i; document.querySelectorAll('.reward-card').forEach(el => el.classList.remove('selected-reward')); c.classList.add('selected-reward');
+                    infoEl.innerHTML = `<span style="color:${DICE_DICT[t].color}; font-weight:bold; font-size:1.1rem; margin-bottom:5px;">${DICE_DICT[t].name} (1~${sides}面)</span><span style="color:#fff; text-align:center;">${DICE_DICT[t].desc}</span><small style="color:var(--neon-orange); margin-top:8px; animation: pulse 1s infinite;">> 再次点击该卡牌确认获取 <</small>`;
+                }
+            }; rewardEl.appendChild(c);
+        }
+        document.getElementById('reward-screen').style.display = 'flex';
+    }
+
+    /* 商店系统 */
+    function openShop() {
+        selectedShopIndex = -1;
+        
+        let s_type = Math.random() > 0.5 ? 'poison' : 'freeze';
+        let n_type =['attack', 'defend', 'heal', 'buff', 'terrain', 'lifesteal'][Math.floor(Math.random()*6)];
+        
+        let relicPool = Object.keys(RELICS_DICT).filter(k => (!state.relic || state.relic.id !== k));
+        let r_type = relicPool[Math.floor(Math.random()*relicPool.length)];
+
+        state.shopItems =[
+            { type: 'special', id: s_type, price: 35, bought: false, sides: DICE_DICT[s_type].sides },
+            { type: 'normal', id: n_type, price: 20, bought: false, sides: DICE_DICT[n_type].sides + 2 }, 
+            { type: 'relic', id: r_type, price: 60, bought: false }
+        ];
+        renderShop();
+        
+        document.getElementById('shop-desc-area').innerHTML = `<span style="color:var(--neon-blue); font-weight:bold; margin-bottom:5px;">[系统升级] 最大能量+1，手牌容量+1！</span>清理碎片完成，请随意选购。<br><small style="color:#888;">*点击商品查看详情，再次点击扣除金币购买*</small>`;
+        document.getElementById('shop-screen').style.display = 'flex';
+    }
+
+    function renderShop() {
+        document.getElementById('shop-gold').innerText = state.player.gold;
+        const container = document.getElementById('shop-items'); container.innerHTML = '';
+        state.shopItems.forEach((item, idx) => {
+            let el = document.createElement('div');
+            el.className = 'shop-item' + (item.bought ? ' bought' : '');
+            if(item.bought) { el.innerHTML = `<div style="font-size:2rem; color:#555; padding: 15px 0;">SOLD</div>`; container.appendChild(el); return; }
+
+            if(item.type === 'special' || item.type === 'normal') {
+                let d = DICE_DICT[item.id];
+                el.innerHTML = `<div class="dice" style="color:${d.color}; border-color:${d.color}; width:45px;height:45px;font-size:1.4rem;">${item.sides}</div><strong style="color:${d.color}; font-size:0.75rem;">${d.name}</strong><div class="shop-price">${item.price} G</div>`;
+            } else if (item.type === 'relic') {
+                let r = RELICS_DICT[item.id];
+                el.innerHTML = `<div class="relic-icon-box" style="color:${r.color}; border-color:${r.color}; font-size:1.8rem;">${r.icon}</div><strong style="color:${r.color}; font-size:0.75rem;">${r.name}</strong><div class="shop-price">${item.price} G</div>`;
+            }
+            
+            if(idx === selectedShopIndex) { el.style.borderColor = 'var(--neon-orange)'; el.style.background = 'rgba(255,153,0,0.15)'; }
+
+            el.onclick = () => {
+                const descArea = document.getElementById('shop-desc-area');
+                if(selectedShopIndex === idx) {
+                    if(state.player.gold >= item.price && !item.bought) {
+                        state.player.gold -= item.price; item.bought = true; selectedShopIndex = -1; playSound('buff');
+                        if(item.type === 'special' || item.type === 'normal') addDieToDeck(item.id, item.sides);
+                        if(item.type === 'relic') equipRelic(item.id);
+                        renderShop(); render(); 
+                        descArea.innerHTML = `<span style="color:var(--neon-green)">购买成功。</span>`;
+                    } else { descArea.innerHTML = `<span style="color:var(--neon-red); font-weight:bold;">余额不足，无法连接。</span>`; }
+                } else {
+                    selectedShopIndex = idx; renderShop();
+                    if(item.type === 'special' || item.type === 'normal') {
+                        let d = DICE_DICT[item.id];
+                        descArea.innerHTML = `<span style="color:${d.color}; font-weight:bold; font-size:1rem; margin-bottom:5px;">${d.name} (1~${item.sides}面)</span><span style="color:#fff;">${d.desc}</span><small style="color:var(--neon-orange); margin-top:8px;">> 再次点击支付 ${item.price}G <</small>`;
+                    } else {
+                        let r = RELICS_DICT[item.id];
+                        descArea.innerHTML = `<span style="color:${r.color}; font-weight:bold; font-size:1rem; margin-bottom:5px;">${r.name} [硬件植入]</span><span style="color:#fff;">${r.desc}</span><small style="color:var(--neon-orange); margin-top:8px;">> 再次点击支付 ${item.price}G <</small>`;
+                    }
+                }
+            }; container.appendChild(el);
+        });
+    }
+
+    function skipReward() { state.player.gold += 10; nextFloor(); }
+    function leaveShop() { document.getElementById('shop-screen').style.display = 'none'; nextFloor(); }
+    
+    function nextFloor() { 
+        document.getElementById('reward-screen').style.display = 'none'; 
+        document.getElementById('shop-screen').style.display = 'none';
+        state.floor++; tutorialStep = 0; state.player.hp = Math.min(state.player.maxHp, state.player.hp + 5); 
+        state.board = Array(6).fill().map(() => Array(6).fill(null)); startFloor(); 
+    }
+
+</script>
+</body>
+</html>
